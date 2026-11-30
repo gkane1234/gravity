@@ -1,12 +1,13 @@
 # Gravity work list
 
-Shots for the first three items are in `docs/gallery/`.
+The regions clip is on the landing page. The planet clips are in `docs/gallery/`.
 
 ## Now
 
-1. Picture of the Barnes-Hut regions on the Small Galaxy preset.
-   `docs/gallery/regions-small-galaxy.png`
-   Region boxes are the mid-tree band (node depth 4–11). Depth 0–2 is one cube per star and covers the disk.
+1. Video of the Barnes-Hut regions on the Galaxy Merger (scaled) preset, on the landing page.
+   `website/videos/regions-merger.mp4` (72 frames, 24 fps)
+   Region boxes are the mid-tree band (node depth 4–11). Depth 0–2 is one cube per star and covers each disk.
+   The earlier Small Galaxy still is `docs/gallery/regions-small-galaxy.png`.
 2. Short clip of two planets merging.
    `docs/gallery/planets-merging.mp4` (100 frames, 30 fps)
 3. Short clip of two planets colliding and bouncing apart.
@@ -18,6 +19,15 @@ Regenerate from the repo root:
 mvn -Dlwjgl.natives=natives-linux -DskipTests compile
 mvn -Dlwjgl.natives=natives-linux -q dependency:build-classpath -Dmdep.outputFile=target/cp.txt
 java -Dgravity.capture=true -cp "target/classes:$(cat target/cp.txt)" com.grumbo.CaptureScenes regions
+# Frame names include a timestamp. Sort them into a 24 fps sequence:
+stage=$(mktemp -d)
+i=0
+for f in $(find captures/regions-merger-scaled -name 'frame_*.png' | sort); do
+  ln -s "$PWD/$f" "$(printf '%s/frame_%06d.png' "$stage" "$i")"
+  i=$((i+1))
+done
+ffmpeg -y -framerate 24 -i "$stage/frame_%06d.png" -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart website/videos/regions-merger.mp4
+rm -rf "$stage"
 java -Dgravity.capture=true -cp "target/classes:$(cat target/cp.txt)" com.grumbo.CaptureScenes merge
 java -Dgravity.capture=true -cp "target/classes:$(cat target/cp.txt)" com.grumbo.CaptureScenes collision
 ```

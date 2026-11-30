@@ -58,6 +58,26 @@
         </figcaption>
       </figure>
 
+      <figure class="plate">
+        <video
+          src="videos/regions-merger.mp4"
+          poster="videos/regions-merger.jpg"
+          width="1280"
+          height="720"
+          autoplay
+          muted
+          loop
+          playsinline
+          controls
+          preload="metadata"
+          aria-label="Barnes-Hut region boxes on the Galaxy Merger (scaled) preset: a central disk and four smaller disks, boxes colored by tree depth."
+        ></video>
+        <figcaption>
+          <span>Fig. 02 — Barnes–Hut regions</span>
+          <span>Galaxy Merger (scaled). Node depths 4–11.</span>
+        </figcaption>
+      </figure>
+
       <section id="frame">
         <h2>What a frame does</h2>
         <p>Bodies are one list of nodes. Empty slots are packed to the end before the tree is built. A body is empty when it left the bounds, or when a merge consumed it. The pack is a radix pass with two buckets, alive and dead (<code>bh_dead.comp</code>).</p>

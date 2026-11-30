@@ -18,7 +18,7 @@ import java.util.List;
  * Offline stills and clips.
  * <p>
  * Run from the repo root with Linux LWJGL natives, for example:
- * {@code java -Dgravity.capture=true -cp ... com.grumbo.CaptureScenes regions}
+ * {@code java -Dgravity.capture=true -Dgravity.capture.frames=72 -cp ... com.grumbo.CaptureScenes regions}
  * The process restores {@code settings.json} when it exits.
  */
 public final class CaptureScenes {
@@ -49,39 +49,52 @@ public final class CaptureScenes {
         }
     }
 
-    /** Small Galaxy preset, tree-region boxes on, one still from a later frame. */
+    /**
+     * Galaxy Merger (scaled): five disks, tree-region boxes on.
+     * The camera orbits once so the clip shows the partitions in 3D.
+     * Frame count is {@code -Dgravity.capture.frames} (default 72, one orbit).
+     */
     private static void regions() {
         Settings settings = Settings.getInstance();
         settings.setWidth(1280);
         settings.setHeight(720);
 
         SimulationSetup setup = new SimulationSetup();
-        setup.applyPreset(SimulationSetup.Preset.SMALL_GALAXY);
+        setup.applyPreset(SimulationSetup.Preset.MERGER_SCALED);
         SimulationSetup.LaunchConfig config = setup.toLaunchConfig();
-        System.out.println("Small galaxy bodies=" + config.bodyCount + " bounds=" + config.squareBounds);
+        System.out.println("Galaxy merger (scaled) bodies=" + config.bodyCount + " bounds=" + config.squareBounds);
         System.out.println(config.suggestedSettings);
 
+        int frames = Integer.getInteger("gravity.capture.frames", 72);
+        // Merger default dt is 5e5. Warm-up holds 100, then snaps, and the mid-tree
+        // boxes swallow the frame. Stay at 100; the camera orbit is the motion.
+        SimulationSetup.SuggestedSettings tuned = new SimulationSetup.SuggestedSettings(
+            100f,
+            config.suggestedSettings.theta,
+            config.suggestedSettings.cameraScale,
+            config.suggestedSettings.nodeGlowIntensity,
+            10000f,
+            "imp"
+        );
         GPUSimulation sim = new GPUSimulation(
             config.generator,
             config.squareBounds,
-            Render.RenderMode.IMPOSTOR_WITH_NODE_GLOW,
+            Render.RenderMode.IMPOSTOR_SPHERES,
             false,
-            config.suggestedSettings
+            tuned
         );
-        Path out = Path.of("captures", "regions-small-galaxy");
-        // A few steps so the tree exists and the backbuffer has been cleared to black.
-        sim.runCapture(4, () -> {
+        Path out = Path.of("captures", "regions-merger-scaled");
+        sim.runCapture(frames, () -> {
             Settings s = Settings.getInstance();
             s.setShowRegions(true);
-            // Leaf cubes (depth 0–2) paint over the galaxy. This band is the mid-tree partitions.
+            // Leaf cubes (depth 0–2) paint over each disk. This band is the mid-tree partitions.
             s.setMinDepth(4);
             s.setMaxDepth(11);
-            s.setRenderMode("impNodeGlow");
+            s.setRenderMode("imp");
             s.setMergingCollisionOrNeither("none");
-            s.setBodyRenderDistance(10000f);
-            lookAt(new Vector3f(220f, 380f, 620f));
+            s.setFov(50f);
             sim.startRecording(out);
-        });
+        }, frame -> orbit(frame, frames, 1050f, 1.15f, new Vector3f(0f, 40f, 0f)));
     }
 
     /**
@@ -130,16 +143,30 @@ public final class CaptureScenes {
             s.setBodyRenderDistance(10000f);
             s.setTheta(0.7f);
             // Stay outside the impostor glow shell (10x body radius) or the solid pass draws nothing.
-            lookAt(new Vector3f(0f, 30f, 1100f));
+            lookAt(new Vector3f(0f, 30f, 1100f), new Vector3f(0f, 0f, 0f), new Vector3f(0f, 1f, 0f));
             sim.startRecording(out);
         });
     }
 
-    private static void lookAt(Vector3f eye) {
+    private static void lookAt(Vector3f eye, Vector3f target, Vector3f up) {
         Settings s = Settings.getInstance();
         s.setCameraPos(new Vector3f(eye));
-        s.setCameraFront(new Vector3f(eye).negate().normalize());
-        s.setCameraUp(new Vector3f(0f, 1f, 0f));
+        s.setCameraFront(new Vector3f(target).sub(eye).normalize());
+        s.setCameraUp(new Vector3f(up));
+    }
+
+    /**
+     * One turn around {@code target}, {@code elevation} radians above the xz plane.
+     * Distance is from the target.
+     */
+    private static void orbit(int frame, int frames, float distance, float elevation, Vector3f target) {
+        double ang = 2.0 * Math.PI * frame / Math.max(1, frames);
+        float y = target.y + (float) (Math.sin(elevation) * distance);
+        float horiz = (float) (Math.cos(elevation) * distance);
+        float x = target.x + (float) (Math.sin(ang) * horiz);
+        float z = target.z + (float) (Math.cos(ang) * horiz);
+        // Fixed world up so the overhead orbit does not roll the disks onto their edge.
+        lookAt(new Vector3f(x, y, z), target, new Vector3f(0f, 0f, -1f));
     }
 
     /** Same radius formula as common.glsl radius(), in simulation length units. */
