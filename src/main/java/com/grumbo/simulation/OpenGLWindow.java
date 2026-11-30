@@ -51,19 +51,11 @@ public class OpenGLWindow {
         if (!glfwInit())
             throw new IllegalStateException("Unable to initialize GLFW");
 
-        // Configure GLFW
-        glfwDefaultWindowHints();
-        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-        glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
-        // Set the OpenGL context version to 4.6
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 6);
-        // Set the OpenGL profile to COMPAT to allow for legacy OpenGL features.
-        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
-        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_FALSE);
-
-        // Create the window
-        window = glfwCreateWindow(Settings.getInstance().getWidth(), Settings.getInstance().getHeight(), "Gravity Simulator 3D", NULL, NULL);
+        // Shaders are GLSL 430. Prefer 4.6, then 4.5 (llvmpipe tops out at 4.5).
+        window = createGlWindow(6);
+        if (window == NULL) {
+            window = createGlWindow(5);
+        }
         if (window == NULL)
             throw new RuntimeException("Failed to create the GLFW window");
 
@@ -73,8 +65,10 @@ public class OpenGLWindow {
         // Set initial FPS limit
         setMaxFPS(maxFPS);
 
-        // Set cursor to disabled (hidden and locked to window)
-        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+        // Offline captures still need a real framebuffer, but must not grab the pointer.
+        if (!Boolean.getBoolean("gravity.capture")) {
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
+        }
 
         // Make the window visible
         glfwShowWindow(window);
@@ -92,6 +86,18 @@ public class OpenGLWindow {
         openGlUI = new OpenGLUI(this);
         
         System.out.println(getStartupInfo());
+    }
+
+    private long createGlWindow(int minor) {
+        glfwDefaultWindowHints();
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+        glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, minor);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_COMPAT_PROFILE);
+        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_FALSE);
+        System.out.println("Trying OpenGL 4." + minor);
+        return glfwCreateWindow(Settings.getInstance().getWidth(), Settings.getInstance().getHeight(), "Gravity Simulator 3D", NULL, NULL);
     }
     /**
      * Steps the OpenGL window.
@@ -115,7 +121,10 @@ public class OpenGLWindow {
         GPUSimulation.checkGLError("after openGlUI.drawUI");
         glfwSwapBuffers(window);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-        glfwPollEvents();
+        // Capture runs set the camera once. Polling would apply mouse look and scroll.
+        if (!Boolean.getBoolean("gravity.capture")) {
+            glfwPollEvents();
+        }
         GPUSimulation.checkGLError("after glfwPollEvents");
     }
 
