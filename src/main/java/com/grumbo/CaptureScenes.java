@@ -18,7 +18,7 @@ import java.util.List;
  * Offline stills and clips.
  * <p>
  * Run from the repo root with Linux LWJGL natives, for example:
- * {@code java -Dgravity.capture=true -Dgravity.capture.frames=72 -cp ... com.grumbo.CaptureScenes regions}
+ * {@code java -Dgravity.capture=true -Dgravity.capture.frames=32 -Dgravity.capture.dt=20000 -cp ... com.grumbo.CaptureScenes regions}
  * The process restores {@code settings.json} when it exits.
  */
 public final class CaptureScenes {
@@ -50,9 +50,13 @@ public final class CaptureScenes {
     }
 
     /**
-     * Galaxy Merger (scaled): five disks, tree-region boxes on.
-     * The camera orbits once so the clip shows the partitions in 3D.
-     * Frame count is {@code -Dgravity.capture.frames} (default 72, one orbit).
+     * Galaxy Merger (scaled): five disks, tree-region boxes on, camera fixed.
+     * The bodies move, so the boxes change. Frame count is
+     * {@code -Dgravity.capture.frames} (default 32). Timestep is
+     * {@code -Dgravity.capture.dt} (default 2e4 seconds).
+     * The merger preset's 5e5 step flings the inner disk and the mid-tree
+     * boxes cover the frame. 2e4 still moves the disks and the boxes.
+     * Launch dt is 100 so the 10s warm-up does not arm and then snap.
      */
     private static void regions() {
         Settings settings = Settings.getInstance();
@@ -65,9 +69,10 @@ public final class CaptureScenes {
         System.out.println("Galaxy merger (scaled) bodies=" + config.bodyCount + " bounds=" + config.squareBounds);
         System.out.println(config.suggestedSettings);
 
-        int frames = Integer.getInteger("gravity.capture.frames", 72);
-        // Merger default dt is 5e5. Warm-up holds 100, then snaps, and the mid-tree
-        // boxes swallow the frame. Stay at 100; the camera orbit is the motion.
+        int frames = Integer.getInteger("gravity.capture.frames", 32);
+        float dt = Float.parseFloat(System.getProperty("gravity.capture.dt", "20000"));
+        // Warm-up arms only when the launch dt is above 100, then overwrites dt
+        // after 10s of wall time. Keep the launch value at 100 and set the real step below.
         SimulationSetup.SuggestedSettings tuned = new SimulationSetup.SuggestedSettings(
             100f,
             config.suggestedSettings.theta,
@@ -88,13 +93,22 @@ public final class CaptureScenes {
             Settings s = Settings.getInstance();
             s.setShowRegions(true);
             // Leaf cubes (depth 0–2) paint over each disk. This band is the mid-tree partitions.
-            s.setMinDepth(4);
-            s.setMaxDepth(11);
+            s.setMinDepth(Integer.getInteger("gravity.capture.minDepth", 4));
+            s.setMaxDepth(Integer.getInteger("gravity.capture.maxDepth", 11));
             s.setRenderMode("imp");
             s.setMergingCollisionOrNeither("none");
+            s.setDynamic("dynamic");
             s.setFov(50f);
+            s.setDt(dt);
+            // Overhead, fixed. The motion in the clip is the simulation.
+            lookAt(
+                new Vector3f(0f, 40f + (float) Math.sin(1.15) * 1200f, (float) Math.cos(1.15) * 1200f),
+                new Vector3f(0f, 40f, 0f),
+                new Vector3f(0f, 0f, -1f)
+            );
+            System.out.println("capture dt=" + s.getDt());
             sim.startRecording(out);
-        }, frame -> orbit(frame, frames, 1050f, 1.15f, new Vector3f(0f, 40f, 0f)));
+        });
     }
 
     /**
@@ -153,20 +167,6 @@ public final class CaptureScenes {
         s.setCameraPos(new Vector3f(eye));
         s.setCameraFront(new Vector3f(target).sub(eye).normalize());
         s.setCameraUp(new Vector3f(up));
-    }
-
-    /**
-     * One turn around {@code target}, {@code elevation} radians above the xz plane.
-     * Distance is from the target.
-     */
-    private static void orbit(int frame, int frames, float distance, float elevation, Vector3f target) {
-        double ang = 2.0 * Math.PI * frame / Math.max(1, frames);
-        float y = target.y + (float) (Math.sin(elevation) * distance);
-        float horiz = (float) (Math.cos(elevation) * distance);
-        float x = target.x + (float) (Math.sin(ang) * horiz);
-        float z = target.z + (float) (Math.cos(ang) * horiz);
-        // Fixed world up so the overhead orbit does not roll the disks onto their edge.
-        lookAt(new Vector3f(x, y, z), target, new Vector3f(0f, 0f, -1f));
     }
 
     /** Same radius formula as common.glsl radius(), in simulation length units. */
