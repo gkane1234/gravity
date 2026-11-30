@@ -333,6 +333,13 @@ public class Property<T> {
         }
         
         this.value = newValue;
+        // The compute shaders read the selector index, not the string.
+        if (typeName == PropertyType.SELECTOR && options != null && newValue instanceof String) {
+            int idx = Arrays.asList(options).indexOf(newValue);
+            if (idx >= 0) {
+                selectedIndex = idx;
+            }
+        }
     }
     
     /**

@@ -68,6 +68,7 @@ public class GPUSimulation {
     private int recordFrameIndex = 0;
     private int initialbodiesContained = 0;
     private Path recordDir;
+    private Path recordDirOverride;
     private BufferedWriter recordMetaWriter;
 
     private int currentBodies = 0;
@@ -370,6 +371,32 @@ public class GPUSimulation {
     }
 
     /**
+     * Runs {@code frames} simulated frames and then stops.
+     * {@code beforeLoop} runs after GPU init, so it can override launch settings
+     * and start recording before the first step.
+     */
+    public void runCapture(int frames, Runnable beforeLoop) {
+        init();
+        if (beforeLoop != null) {
+            beforeLoop.run();
+        }
+        state = State.RUNNING;
+        long started = System.nanoTime();
+        while (state != State.STOPPED) {
+            step();
+            openGlWindow.step();
+            checkGLError("after openGlWindow.step");
+            frame++;
+            double sec = (System.nanoTime() - started) / 1_000_000_000.0;
+            System.out.println("capture frame " + frame + "/" + frames + " (" + String.format("%.2f", sec) + "s)");
+            if (frame >= frames) {
+                stop();
+            }
+        }
+        cleanup();
+    }
+
+    /**
      * Steps the simulation if the state is RUNNING, or FRAME_ADVANCE, and renders the simulation.
      */
     public void step() {
@@ -663,12 +690,24 @@ public class GPUSimulation {
     }
 
     /**
+     * Starts recording PNG frames into {@code directory}.
+     */
+    public void startRecording(Path directory) {
+        recordDirOverride = directory;
+        startRecording();
+    }
+
+    /**
      * Starts the recording.
      */
     private void startRecording() {
         try {
-            String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
-            recordDir = Path.of("captures", "rec_" + ts);
+            if (recordDirOverride != null) {
+                recordDir = recordDirOverride;
+            } else {
+                String ts = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"));
+                recordDir = Path.of("captures", "rec_" + ts);
+            }
             Files.createDirectories(recordDir);
             int width = Settings.getInstance().getWidth();
             int height = Settings.getInstance().getHeight();
