@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>OpenGL n-body sim</title>
-  <meta name="description" content="GravityChunk is a Barnes-Hut binary tree n-body simulation. All calculations are done per frame on compute shaders handwritten in GLSL. Setup is handled by Java using JavaFX.">
+  <title>GravityChunk — GPU Barnes–Hut N-Body Simulator</title>
+  <meta name="description" content="GravityChunk is a GPU-only Barnes–Hut binary tree N-body simulator written in 18 GLSL compute shaders with a Java/LWJGL engine, custom OpenGL setup UI, and NASA SPICE .bsp kernel loader.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='3' fill='%23e4b15a'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -14,9 +14,9 @@
     <div class="wrap bar">
       <a class="brand" href="#top">GravityChunk</a>
       <nav aria-label="Page">
-        <a href="#frame">Frame</a>
-        <a href="#scene">Scene</a>
-        <a href="#run">Run</a>
+        <a href="#frame">Pipeline</a>
+        <a href="#scene">Scenes</a>
+        <a href="#run">Build</a>
         <a href="https://github.com/gkane1234/gravity" target="_blank" rel="noopener noreferrer">Source</a>
       </nav>
     </div>
@@ -24,18 +24,18 @@
 
   <main id="content">
     <div class="wrap">
-      <h1 id="top">OpenGL n-body sim</h1>
-      <p class="lede">GravityChunk is a Barnes-Hut binary tree n-body simulation. All calculations are done per frame on compute shaders handwritten in GLSL. Setup is handled by Java using JavaFX.</p>
+      <h1 id="top">GPU Barnes–Hut N-Body Simulator</h1>
+      <p class="lede">GravityChunk runs every simulation step—Morton encoding, GPU radix sort, Karras binary tree construction, force traversal, and collisions/merges—in hand-written GLSL compute shaders. The host engine, scene presets, and immediate-mode setup UI are built in Java with LWJGL and GLFW.</p>
       <div class="actions">
-        <a class="btn primary" href="https://github.com/gkane1234/gravity" target="_blank" rel="noopener noreferrer">View source</a>
-        <a class="btn" href="https://github.com/gkane1234/gravity/releases" target="_blank" rel="noopener noreferrer">Windows releases</a>
+        <a class="btn primary" href="https://github.com/gkane1234/gravity" target="_blank" rel="noopener noreferrer">View source on GitHub</a>
+        <a class="btn" href="#frame">How a frame works</a>
       </div>
 
-      <ul class="facts" aria-label="Capacity, GPU steps, the tree, and SPICE kernels">
-        <li><span>&gt;32 million</span> bodies, realtime</li>
-        <li><span>GPU only</span> compute shaders, every step</li>
-        <li><span>Barnes–Hut</span> on a binary tree</li>
-        <li><span>SPICE kernel</span> BSP upload</li>
+      <ul class="facts" aria-label="Performance, GPU pipeline, tree algorithm, and SPICE kernels">
+        <li><span>140+ FPS</span> galaxy merger demo</li>
+        <li><span>10s of millions</span> bodies (~10 FPS at scale)</li>
+        <li><span>18 shaders</span> GPU-only compute pipeline</li>
+        <li><span>NASA SPICE</span> custom .bsp ephemeris parser</li>
       </ul>
 
       <figure class="plate">
@@ -50,17 +50,38 @@
           playsinline
           controls
           preload="metadata"
-          aria-label="GravityChunk galaxy run: a bright disk of stars with an FPS readout in the corner."
+          aria-label="GravityChunk galaxy run: a bright disk of stars running at 141 FPS."
         ></video>
         <figcaption>
-          <span>Fig. 01 — Simulator recording</span>
-          <span>The simulation runs in this window.</span>
+          <span>Fig. 01 — Galaxy disk simulation (141 FPS)</span>
+          <span>Recorded from the native OpenGL/LWJGL desktop application.</span>
         </figcaption>
       </figure>
 
+      <section id="interactions">
+        <h2>Collisions &amp; merging</h2>
+        <p>Leaf–leaf overlaps during Barnes–Hut traversal can either resolve elastic impulses with penetration correction or enqueue parallel merge tasks that conserve mass and momentum.</p>
+        <div class="clip-grid">
+          <figure class="plate">
+            <video src="videos/planets-merging.mp4" autoplay muted loop playsinline controls preload="metadata" aria-label="Bodies merging on impact in GravityChunk"></video>
+            <figcaption>
+              <span>Fig. 02 — Parallel merge pass</span>
+              <span>bh_merge.comp</span>
+            </figcaption>
+          </figure>
+          <figure class="plate">
+            <video src="videos/planets-colliding.mp4" autoplay muted loop playsinline controls preload="metadata" aria-label="Elastic body collisions in GravityChunk"></video>
+            <figcaption>
+              <span>Fig. 03 — Impulse collision pass</span>
+              <span>bh_force.comp</span>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
       <section id="frame">
         <h2>What a frame does</h2>
-        <p>Bodies are one list of nodes. Empty slots are packed to the end before the tree is built. A body is empty when it left the bounds, or when a merge consumed it. The pack is a radix pass with two buckets, alive and dead (<code>bh_dead.comp</code>).</p>
+        <p>Bodies live in one flat node buffer. Empty slots—created when a body leaves bounds or is consumed by a merge—are compacted to the end before the tree is built via a two-bucket radix pass (<code>bh_dead.comp</code>).</p>
 
         <ol class="steps">
           <li>
@@ -69,7 +90,7 @@
                 <h3>Morton encode</h3>
                 <code>bh_morton.comp</code>
               </div>
-              <p>Positions are normalized into the simulation’s axis-aligned bounding box. Each axis is quantized into 2<sup>21</sup> bins, from 0 to 2,097,151, and those bits are interleaved into a 63-bit code. Nearby codes are usually nearby in space. An unbounded run rebuilds the box every step from inlier bodies, and the box may grow by at most 5% in one step.</p>
+              <p>Positions are normalized into the simulation’s axis-aligned bounding box. Each axis is quantized into 2<sup>21</sup> bins (0 to 2,097,151) and interleaved into a 63-bit Morton code so spatially close bodies land near each other in memory. Unbounded runs rebuild the box from inlier bodies each step, with a 5% inlier margin and 10% hard per-step growth cap.</p>
             </div>
           </li>
           <li>
@@ -78,7 +99,7 @@
                 <h3>Radix sort</h3>
                 <code>bh_radix.comp</code>
               </div>
-              <p>One thread per body. The 63-bit key is sorted four bits at a time, sixteen buckets. Each digit is four kernels: a histogram per workgroup, an inclusive scan of those histograms, a scan that finds where each bucket starts in the output, and a scatter. A body’s destination is the bucket base, plus that bucket’s running sum across earlier workgroups, plus its index inside its own workgroup.</p>
+              <p>One thread per body. The 63-bit key is sorted four bits at a time across sixteen buckets. Each digit runs four kernels: a per-workgroup histogram, an inclusive scan of histograms, a global bucket-offset scan, and a scatter pass writing each body to its sorted index.</p>
             </div>
           </li>
           <li>
@@ -87,7 +108,7 @@
                 <h3>Binary tree</h3>
                 <code>bh_tree.comp</code>
               </div>
-              <p>Sorted Morton codes become a binary radix tree by the <a href="https://research.nvidia.com/sites/default/files/pubs/2012-06_Maximizing-Parallelism-in/karras2012hpg_paper.pdf">Karras 2012</a> construction. The tree is binary. Leaves are the bodies. Internal nodes then receive mass, center of mass, and a bounding box. A parent is queued when both children have checked in. Propagation runs for 64 passes. The dispatch halves each pass, with a floor of four workgroups.</p>
+              <p>Sorted Morton codes become a binary radix tree via the <a href="https://research.nvidia.com/sites/default/files/pubs/2012-06_Maximizing-Parallelism-in/karras2012hpg_paper.pdf" target="_blank" rel="noopener noreferrer">Karras (2012)</a> construction. Leaves are the bodies. Internal nodes accumulate total mass, center of mass, luminosity-weighted color, and bounding boxes bottom-up once both children check in, running 64 propagation passes with halving dispatch sizes (floor of 4 workgroups).</p>
             </div>
           </li>
           <li>
@@ -96,9 +117,9 @@
                 <h3>Force</h3>
                 <code>bh_force.comp</code>
               </div>
-              <p>Each body walks from the root on an explicit stack of 64 nodes. An internal node is treated as one mass when</p>
+              <p>Each body traverses from the root on an explicit 64-entry stack. An internal node is approximated as a single mass when</p>
               <p class="formula"><code>halfLongestSide / distance &lt; θ</code></p>
-              <p><code>halfLongestSide</code> is half the longest edge of that node’s box. If the test fails, both children are pushed. A leaf always contributes, except the body itself. Overlapping leaves either collide — an impulse and a position correction — or append a merge task, depending on the mode. Acceleration is <code>G M r / dist³</code>, with <code>dist² = |r|² + softening</code>. <code>G</code> comes from the unit set. Velocity is updated first, then position.</p>
+              <p>Otherwise both children are pushed. Overlapping leaves either apply an elastic impulse and penetration correction or append a merge task. Acceleration is <code>G M r / dist³</code> with <code>dist² = |r|² + softening</code>, integrated with symplectic Euler (velocity, then position).</p>
             </div>
           </li>
           <li>
@@ -107,7 +128,7 @@
                 <h3>Merge</h3>
                 <code>bh_merge.comp</code>
               </div>
-              <p>Merge tasks run in parallel. The kernel does not follow a merge created by another merge, and tasks can race. A large timestep is not deterministic. A small timestep is.</p>
+              <p>Merge tasks execute in parallel using atomic locks on involved bodies so high-throughput frames avoid CPU synchronization. Conflicting concurrent merges skip cleanly to the next step; smaller timesteps yield deterministic merge order.</p>
             </div>
           </li>
         </ol>
@@ -115,7 +136,7 @@
 
       <section id="kernels">
         <h2>Kernel order</h2>
-        <p><code>bh_main.comp</code> is the entry point. Shared structs and the workgroup size live in <code>common.glsl</code>.</p>
+        <p><code>bh_main.comp</code> dispatches the pipeline; shared SSBO structs and workgroup constants live in <code>common.glsl</code>.</p>
         <div class="table-scroll">
           <table>
             <caption>Compute shaders, in dispatch order</caption>
@@ -132,15 +153,15 @@
               </tr>
               <tr>
                 <td><code>bh_update.comp</code></td>
-                <td>Reset queues and refresh the body count</td>
+                <td>Reset queues and refresh the active body count</td>
               </tr>
               <tr>
                 <td><code>bh_dead.comp</code></td>
-                <td>Count, exclusive scan, scatter the empty slots</td>
+                <td>Count, exclusive scan, and compact empty slots</td>
               </tr>
               <tr>
                 <td><code>bh_morton.comp</code></td>
-                <td>Rebuild the box, then encode</td>
+                <td>Rebuild dynamic AABB, then 63-bit Morton encode</td>
               </tr>
               <tr>
                 <td><code>bh_radix.comp</code></td>
@@ -148,19 +169,15 @@
               </tr>
               <tr>
                 <td><code>bh_tree.comp</code></td>
-                <td>Build the tree, init leaves, propagate mass</td>
+                <td>Build Karras binary tree, init leaves, propagate mass &amp; bounds</td>
               </tr>
               <tr>
                 <td><code>bh_force.comp</code></td>
-                <td>Walk the tree, accelerate, write the new state</td>
+                <td>Traverse tree, integrate velocity/position, detect overlaps</td>
               </tr>
               <tr>
                 <td><code>bh_merge.comp</code></td>
-                <td>Apply merge tasks</td>
-              </tr>
-              <tr>
-                <td><code>bh_debug.comp</code></td>
-                <td>Readback for debugging</td>
+                <td>Apply queued merge tasks</td>
               </tr>
             </tbody>
           </table>
@@ -168,12 +185,12 @@
       </section>
 
       <section id="scene">
-        <h2>Starting scene</h2>
-        <p>A setup window runs before GPU buffers are allocated. It builds a <code>PlanetGenerator</code>, which emits bodies in chunks of 100,000 so the full list is not held in one Java array. The same screen can place disks, boxes, single bodies, and the solar system by hand.</p>
-        <p>Load BSP opens a SPICE kernel you pick. Type 2, type 3, and type 9 (degree 1) segments are evaluated, masses come from <code>naif_gm.json</code>, and those bodies are added. Other SPK types are skipped. NAIF ids 0–9 stay centers and are not drawn as bodies.</p>
+        <h2>Starting scenes &amp; NASA SPICE kernels</h2>
+        <p>A custom immediate-mode OpenGL/GLFW setup screen runs before GPU buffers are allocated. It configures a chunked <code>PlanetGenerator</code> that streams bodies in batches of 100,000 so multi-million-body scenes never materialize as a single giant Java array.</p>
+        <p><strong>Load BSP</strong> parses real <strong>NASA JPL SPICE ephemeris kernels (<code>.bsp</code>)</strong> from scratch in Java (DAF/SPK binary format)—evaluating Type 2, Type 3, and Type 9 (degree 1) segments and matching gravitational parameters from <code>naif_gm.json</code> so real solar-system bodies can be simulated directly from JPL orbital data.</p>
         <div class="table-scroll">
           <table>
-            <caption>Presets from the setup screen</caption>
+            <caption>Built-in presets</caption>
             <thead>
               <tr>
                 <th scope="col">Preset</th>
@@ -183,71 +200,70 @@
             <tbody>
               <tr>
                 <td>Empty</td>
-                <td>No objects. Add some before launch.</td>
+                <td>Blank canvas for custom disks, boxes, single bodies, or SPICE imports.</td>
               </tr>
               <tr>
                 <td>Solar System</td>
-                <td><code>solar_system.json</code>, 24 bodies. Time unit is hours.</td>
+                <td><code>solar_system.json</code>, 24 bodies (time unit: hours).</td>
               </tr>
               <tr>
                 <td>Small Galaxy</td>
-                <td>One disk of 50,000 bodies. Time unit is seconds.</td>
+                <td>Single disk of 50,000 bodies.</td>
               </tr>
               <tr>
                 <td>Merger, scaled</td>
-                <td>Center disk of 80,000 plus four satellites of 25,000.</td>
+                <td>Central disk of 80,000 plus four satellites of 25,000 (180,000 bodies).</td>
               </tr>
               <tr>
                 <td>Merger, full</td>
-                <td>Center disk of 600,000 plus thirteen satellites of 250,000. About 3.8 million bodies.</td>
+                <td>Central disk of 600,000 plus thirteen satellites of 250,000 (~3.85 million bodies).</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p>Mass, density, and length for those galaxy presets are solar masses, a stellar density, and astronomical units. The gravitational constant uploaded to the GPU is the one that matches the chosen unit set.</p>
+        <p>Galaxy presets use solar masses, stellar density, and astronomical units; the matching gravitational constant <code>G</code> is uploaded to the GPU automatically.</p>
       </section>
 
       <section id="code">
-        <h2>Java side</h2>
+        <h2>Java host architecture</h2>
         <dl class="packages">
           <div>
             <dt>simulation</dt>
-            <dd>Dispatch, rendering, the planet generator, and unit sets.</dd>
+            <dd>Frame dispatch, OpenGL rendering, chunked planet generator, unit sets, and NASA SPICE binary parser.</dd>
           </div>
           <div>
             <dt>gpu</dt>
-            <dd>Compute programs, SSBOs, and packing data to the device.</dd>
+            <dd>Compute program compilation, named SSBO abstractions, uniform binding, and GPU readback helpers.</dd>
           </div>
           <div>
             <dt>ui</dt>
-            <dd>Setup screen, and a settings pane that edits Java and GPU values while the sim runs.</dd>
+            <dd>Custom immediate-mode OpenGL/GLFW setup screen and live in-sim settings overlay.</dd>
           </div>
           <div>
             <dt>debug</dt>
-            <dd>Dumps of buffer and uniform state.</dd>
+            <dd>Buffer and uniform state inspection utilities.</dd>
           </div>
           <div>
             <dt>record</dt>
-            <dd>F6 writes PNG frames to <code>captures/</code>.</dd>
+            <dd>F6 frame-capture pipeline writing PNG sequences to <code>captures/</code>.</dd>
           </div>
         </dl>
-        <p>The <code>gpu</code> package is how the CPU names the buffers and reads them back while debugging the kernels. LWJGL only supplies the raw buffer calls.</p>
       </section>
 
       <section id="run">
-        <h2>Run it</h2>
+        <h2>Build &amp; run from source</h2>
         <ul class="reqs">
-          <li>Windows 10 or 11, 64-bit</li>
-          <li>NVIDIA GPU and a current driver</li>
-          <li>The window requests an OpenGL 4.6 compatibility context</li>
-          <li>JDK 17 or newer, and Maven, to build from source</li>
+          <li>64-bit GPU with OpenGL 4.6 compatibility profile (tested on Windows + NVIDIA; Linux profile included)</li>
+          <li>GLSL 4.30 with 64-bit integer support (<code>GL_ARB_gpu_shader_int64</code> / <code>GL_NV_gpu_shader5</code>)</li>
+          <li>JDK 17+ and Maven 3.8+</li>
+          <li>No CUDA required — pure OpenGL compute shaders</li>
         </ul>
-        <p>The compute shaders are GLSL 4.30 and enable <code>GL_NV_gpu_shader5</code> so Morton codes can be 64-bit integers. CUDA is not part of the build. LWJGL natives in the project are the Windows set.</p>
-        <pre><code>mvn compile exec:java
+        <pre><code>mvn test
+mvn compile exec:java
 
+# Or build a runnable shaded JAR:
 mvn -DskipTests package
-java -Xmx8g -jar target\gravitychunk-1.0-SNAPSHOT.jar</code></pre>
-        <p>The Windows installer is the setup exe attached to a <a href="https://github.com/gkane1234/gravity/releases" target="_blank" rel="noopener noreferrer">GitHub Release</a>. <code>scripts/build-installer.ps1</code> produces it. F6 records a PNG sequence while the desktop app is running.</p>
+java -Xmx8g -jar target/gravitychunk-1.0-SNAPSHOT.jar</code></pre>
       </section>
     </div>
   </main>

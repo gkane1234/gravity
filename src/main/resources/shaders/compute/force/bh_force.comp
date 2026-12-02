@@ -66,10 +66,9 @@ void forceComputeKernel()
                 accel += force(node, r, oneOverDist);
             }
             //Add the children to the stack
-            else {
+            else if (currentStackSize + 2u <= STACK_SIZE) {
                 stack[currentStackSize++] = node.childA;
                 stack[currentStackSize++] = node.childB;
-                atomicAdd(sim.uintDebug[0], 1u);
             }
         }
         else {

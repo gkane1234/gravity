@@ -179,7 +179,9 @@ public class Debug {
      */
     public static void saveDebug() {
         try {
-            Files.write(Path.of("C:/Users/gkane/Documents/Stuff/gravitychunk/src/main/java/com/grumbo/debug/debug_output/" + fileName), debugFileString.getBytes());
+            Path outDir = Path.of("debug_output");
+            Files.createDirectories(outDir);
+            Files.write(outDir.resolve(fileName), debugFileString.getBytes());
         } catch (IOException e) {
             System.err.println("Failed to save debug: " + e.getMessage());
         }
