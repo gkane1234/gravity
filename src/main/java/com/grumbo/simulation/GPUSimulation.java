@@ -376,6 +376,14 @@ public class GPUSimulation {
      * and start recording before the first step.
      */
     public void runCapture(int frames, Runnable beforeLoop) {
+        runCapture(frames, beforeLoop, null);
+    }
+
+    /**
+     * Same as {@link #runCapture(int, Runnable)}. {@code eachFrame} runs at the
+     * start of each frame, before the step, and receives the zero-based frame index.
+     */
+    public void runCapture(int frames, Runnable beforeLoop, java.util.function.IntConsumer eachFrame) {
         init();
         if (beforeLoop != null) {
             beforeLoop.run();
@@ -383,6 +391,9 @@ public class GPUSimulation {
         state = State.RUNNING;
         long started = System.nanoTime();
         while (state != State.STOPPED) {
+            if (eachFrame != null) {
+                eachFrame.accept(frame);
+            }
             step();
             openGlWindow.step();
             checkGLError("after openGlWindow.step");
@@ -405,6 +416,12 @@ public class GPUSimulation {
         processCommands();
         checkGLError("after processCommands");
         if (state == State.RUNNING) {
+            // Capture only. Each recorded frame can integrate several stable steps
+            // so the galaxies travel without one step exceeding an inner orbit.
+            int stepsPerFrame = Integer.getInteger("gravity.capture.stepsPerFrame", 1);
+            for (int extra = 1; extra < stepsPerFrame; extra++) {
+                barnesHut.step();
+            }
             barnesHut.step();
             checkGLError("after barnesHut.step");
             
