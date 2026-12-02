@@ -253,9 +253,9 @@ public class Node {
 
         while (layerCount < layers) {
 
-            nodes.add(getChildren(buffer,nodes.getLast()));
+            nodes.add(getChildren(buffer, nodes.get(nodes.size() - 1)));
             sb.append("Layer " + (layerCount+1) + ":\n");
-            for (Node node : nodes.getLast()) {
+            for (Node node : nodes.get(nodes.size() - 1)) {
                 if (node != null) {
                     sb.append(String.format("%.2f", volume(node)) + " " + node.toString()).append("\n");
                 }
