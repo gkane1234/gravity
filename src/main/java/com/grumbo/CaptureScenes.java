@@ -58,7 +58,9 @@ public final class CaptureScenes {
      * {@code -Dgravity.capture.stepsPerFrame} (default 1) repeats that step
      * before each recorded frame. {@code -Dgravity.capture.orbit} (default 0)
      * is a multiple of a circular speed added to every body in a galaxy; the
-     * preset itself starts the galaxies at rest. Depth band is
+     * preset itself starts the galaxies at rest.
+     * {@code -Dgravity.capture.boundsScale} (default 1) widens the static box.
+     * Depth band is
      * {@code minDepth}/{@code maxDepth} (default 4 and 11). Higher values are
      * the large cells. Launch dt is 100 so the 10s warm-up does not arm.
      */
@@ -76,7 +78,9 @@ public final class CaptureScenes {
             applyGalaxyOrbit(setup, orbit);
         }
         SimulationSetup.LaunchConfig config = setup.toLaunchConfig();
-        System.out.println("Galaxy merger (scaled) bodies=" + config.bodyCount + " bounds=" + config.squareBounds);
+        float boundsScale = Float.parseFloat(System.getProperty("gravity.capture.boundsScale", "1"));
+        float bounds = config.squareBounds * boundsScale;
+        System.out.println("Galaxy merger (scaled) bodies=" + config.bodyCount + " bounds=" + bounds);
         System.out.println(config.suggestedSettings);
 
         int frames = Integer.getInteger("gravity.capture.frames", 32);
@@ -93,7 +97,7 @@ public final class CaptureScenes {
         );
         GPUSimulation sim = new GPUSimulation(
             config.generator,
-            config.squareBounds,
+            bounds,
             Render.RenderMode.IMPOSTOR_SPHERES,
             false,
             tuned
