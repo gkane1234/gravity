@@ -38,6 +38,8 @@ public class SimulationSetup {
         public final float density;
         public final float centerMass;
         public final float halfExtent; // box half-size
+        /** Added to every body in this item, including a disk's center. Zero unless a capture sets it. */
+        public float bulkVx, bulkVy, bulkVz;
         /** Planets loaded from a SPICE kernel. Empty for every other object type. */
         public final List<Planet> planets;
 
@@ -245,7 +247,7 @@ public class SimulationSetup {
                 new float[] {item.mass * 0.2f, item.mass * 2f},
                 new float[] {item.density, item.density},
                 new float[] {item.cx, item.cy, item.cz},
-                new float[] {0, 0, 0},
+                new float[] {item.bulkVx, item.bulkVy, item.bulkVz},
                 (float) (Math.PI / 2),
                 item.centerMass,
                 Math.max(0.5f, item.density),

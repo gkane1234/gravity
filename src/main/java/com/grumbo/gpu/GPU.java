@@ -146,6 +146,7 @@ public class GPU {
     public static Uniform<Matrix4f> UNIFORM_MODEL_VIEW;
     public static Uniform<Float> UNIFORM_RADIUS_SCALE;
     public static Uniform<Vector2i> UNIFORM_MIN_MAX_DEPTH;
+    public static Uniform<Float> UNIFORM_REGION_ALPHA;
     public static Uniform<Float> UNIFORM_MIN_IMPOSTOR_SIZE;
     public static Uniform<Integer> UNIFORM_RELATIVE_TO;
     public static Uniform<Float> UNIFORM_NODE_GLOW_THETA_NDC;
@@ -902,6 +903,12 @@ public class GPU {
         }, VariableType.VEC2I);
         GPU.UNIFORMS.put(UNIFORM_MIN_MAX_DEPTH.getName(), UNIFORM_MIN_MAX_DEPTH);
 
+        // Live default stays 0.1. Captures raise it so one large cell still reads.
+        GPU.UNIFORM_REGION_ALPHA = new Uniform<Float>("uRegionAlpha", () -> {
+            return Float.parseFloat(System.getProperty("gravity.capture.regionAlpha", "0.1"));
+        }, VariableType.FLOAT);
+        GPU.UNIFORMS.put(UNIFORM_REGION_ALPHA.getName(), UNIFORM_REGION_ALPHA);
+
         GPU.UNIFORM_MIN_IMPOSTOR_SIZE = new Uniform<Float>("uMinImpostorSize", () -> {
             return Settings.getInstance().getMinImpostorSize();
         }, VariableType.FLOAT);
@@ -1021,6 +1028,7 @@ public class GPU {
         GPU.RENDER_REGIONS.setUniforms(new Uniform[] {
             GPU.UNIFORM_MVP,
             GPU.UNIFORM_MIN_MAX_DEPTH,
+            GPU.UNIFORM_REGION_ALPHA,
             GPU.UNIFORM_CAMERA_SCALE,
             GPU.UNIFORM_RELATIVE_TO,
         });

@@ -53,10 +53,14 @@ public final class CaptureScenes {
      * Galaxy Merger (scaled): five disks, tree-region boxes on, camera fixed.
      * The bodies move, so the boxes change. Frame count is
      * {@code -Dgravity.capture.frames} (default 32). Timestep is
-     * {@code -Dgravity.capture.dt} (default 2e4 seconds).
-     * The merger preset's 5e5 step flings the inner disk and the mid-tree
-     * boxes cover the frame. 2e4 still moves the disks and the boxes.
-     * Launch dt is 100 so the 10s warm-up does not arm and then snap.
+     * {@code -Dgravity.capture.dt} (default 2e4 seconds). One step near the
+     * preset's 5e5 flings the inner disk and the boxes fill the frame.
+     * {@code -Dgravity.capture.stepsPerFrame} (default 1) repeats that step
+     * before each recorded frame. {@code -Dgravity.capture.orbit} (default 0)
+     * is a multiple of a circular speed added to every body in a galaxy; the
+     * preset itself starts the galaxies at rest. Depth band is
+     * {@code minDepth}/{@code maxDepth} (default 4 and 11). Higher values are
+     * the large cells. Launch dt is 100 so the 10s warm-up does not arm.
      */
     private static void regions() {
         Settings settings = Settings.getInstance();
@@ -65,6 +69,12 @@ public final class CaptureScenes {
 
         SimulationSetup setup = new SimulationSetup();
         setup.applyPreset(SimulationSetup.Preset.MERGER_SCALED);
+        // 0 keeps the preset, which starts every galaxy at rest.
+        // 1 is a circular speed about the barycenter, so the disks travel in the clip.
+        float orbit = Float.parseFloat(System.getProperty("gravity.capture.orbit", "0"));
+        if (orbit != 0f) {
+            applyGalaxyOrbit(setup, orbit);
+        }
         SimulationSetup.LaunchConfig config = setup.toLaunchConfig();
         System.out.println("Galaxy merger (scaled) bodies=" + config.bodyCount + " bounds=" + config.squareBounds);
         System.out.println(config.suggestedSettings);
@@ -97,16 +107,22 @@ public final class CaptureScenes {
             s.setMaxDepth(Integer.getInteger("gravity.capture.maxDepth", 11));
             s.setRenderMode("imp");
             s.setMergingCollisionOrNeither("none");
-            s.setDynamic("dynamic");
+            s.setDynamic(System.getProperty("gravity.capture.bounds", "dynamic"));
             s.setFov(50f);
             s.setDt(dt);
             // Overhead, fixed. The motion in the clip is the simulation.
+            // camDist is in camera units (world positions are multiplied by cameraScale 0.2).
+            float camDist = Float.parseFloat(System.getProperty("gravity.capture.camDist", "1200"));
             lookAt(
-                new Vector3f(0f, 40f + (float) Math.sin(1.15) * 1200f, (float) Math.cos(1.15) * 1200f),
+                new Vector3f(0f, 40f + (float) Math.sin(1.15) * camDist, (float) Math.cos(1.15) * camDist),
                 new Vector3f(0f, 40f, 0f),
                 new Vector3f(0f, 0f, -1f)
             );
-            System.out.println("capture dt=" + s.getDt());
+            int stepsPerFrame = Integer.getInteger("gravity.capture.stepsPerFrame", 1);
+            System.out.println("capture dt=" + s.getDt()
+                + " stepsPerFrame=" + stepsPerFrame
+                + " orbit=" + orbit
+                + " regionAlpha=" + System.getProperty("gravity.capture.regionAlpha", "0.1"));
             sim.startRecording(out);
         });
     }
@@ -160,6 +176,71 @@ public final class CaptureScenes {
             lookAt(new Vector3f(0f, 30f, 1100f), new Vector3f(0f, 0f, 0f), new Vector3f(0f, 1f, 0f));
             sim.startRecording(out);
         });
+    }
+
+    /**
+     * Gives each galaxy one shared velocity so the whole disk moves together.
+     * Direction is tangential in the XZ plane (the view from above). The
+     * mass-weighted mean is removed so the group stays in frame.
+     * {@code factor} is a multiple of the circular speed about the barycenter.
+     */
+    private static void applyGalaxyOrbit(SimulationSetup setup, float factor) {
+        List<SimulationSetup.SceneItem> items = setup.getItems();
+        int n = items.size();
+        double[] mass = new double[n];
+        double cx = 0, cy = 0, cz = 0, total = 0;
+        for (int i = 0; i < n; i++) {
+            SimulationSetup.SceneItem item = items.get(i);
+            // Particle masses span 0.2x to 2x the item mass. The center dominates.
+            mass[i] = item.centerMass + item.bodyCount * item.mass * 1.1;
+            total += mass[i];
+            cx += mass[i] * item.cx;
+            cy += mass[i] * item.cy;
+            cz += mass[i] * item.cz;
+        }
+        cx /= total;
+        cy /= total;
+        cz /= total;
+        double g = setup.getUnitSet().gravitationalConstant();
+        double[] vx = new double[n];
+        double[] vy = new double[n];
+        double[] vz = new double[n];
+        double mvx = 0, mvy = 0, mvz = 0;
+        for (int i = 0; i < n; i++) {
+            SimulationSetup.SceneItem item = items.get(i);
+            double rx = item.cx - cx;
+            double ry = item.cy - cy;
+            double rz = item.cz - cz;
+            double r = Math.sqrt(rx * rx + ry * ry + rz * rz);
+            if (r < 1e-3) {
+                continue;
+            }
+            // Cross with +Y. Overhead camera looks down Y, so this motion is across the frame.
+            double tx = -rz;
+            double tz = rx;
+            double horiz = Math.sqrt(tx * tx + tz * tz);
+            if (horiz < 1e-3) {
+                tx = 0;
+                tz = 1;
+                horiz = 1;
+            }
+            double speed = factor * Math.sqrt(g * total / r);
+            vx[i] = tx / horiz * speed;
+            vz[i] = tz / horiz * speed;
+            mvx += mass[i] * vx[i];
+            mvy += mass[i] * vy[i];
+            mvz += mass[i] * vz[i];
+        }
+        mvx /= total;
+        mvy /= total;
+        mvz /= total;
+        for (int i = 0; i < n; i++) {
+            items.get(i).bulkVx = (float) (vx[i] - mvx);
+            items.get(i).bulkVy = (float) (vy[i] - mvy);
+            items.get(i).bulkVz = (float) (vz[i] - mvz);
+            System.out.println("orbit " + items.get(i).label
+                + " v=(" + items.get(i).bulkVx + "," + items.get(i).bulkVy + "," + items.get(i).bulkVz + ")");
+        }
     }
 
     private static void lookAt(Vector3f eye, Vector3f target, Vector3f up) {

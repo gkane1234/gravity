@@ -416,6 +416,12 @@ public class GPUSimulation {
         processCommands();
         checkGLError("after processCommands");
         if (state == State.RUNNING) {
+            // Capture only. Each recorded frame can integrate several stable steps
+            // so the galaxies travel without one step exceeding an inner orbit.
+            int stepsPerFrame = Integer.getInteger("gravity.capture.stepsPerFrame", 1);
+            for (int extra = 1; extra < stepsPerFrame; extra++) {
+                barnesHut.step();
+            }
             barnesHut.step();
             checkGLError("after barnesHut.step");
             

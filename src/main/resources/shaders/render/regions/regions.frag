@@ -5,6 +5,8 @@
 
 out vec4 fragColor;
 
+uniform float uRegionAlpha;
+
 in flat int uTreeDepth; // depth of the node
 // Colors for the regions
 vec3 red =vec3(1.0, 0.0, 0.0);
@@ -22,6 +24,6 @@ vec3[] colors = {red, green, blue, purple, yellow, cyan, magenta, orange, brown}
 // Color is chosen based on the depth of the node.
 void main() {
 	// Constant translucent color for regions
-	fragColor = vec4(colors[uTreeDepth%colors.length()], 0.1);
+	fragColor = vec4(colors[uTreeDepth%colors.length()], uRegionAlpha);
 }
 
